@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+
+jobs:
+  ci:
+    uses: kart-commerce/kart-devops/.github/workflows/dotnet-service-ci.yml@main
+    with:
+      solution-path: KartCartService.sln
+      dotnet-version: "8.0.x"
+      # This service cross-repo-references kart-shared/src/Kart.Shared.* (no published NuGet
+      # feed exists yet — kart-shared/README.md). The reusable workflow must check out
+      # kart-commerce/kart-shared as a sibling directory before `dotnet restore`/`build` — same
+      # requirement the Dockerfile's own build-context comment documents, and the same known,
+      # tracked follow-up already flagged in kart-user-service's own CI file.
+    secrets: inherit

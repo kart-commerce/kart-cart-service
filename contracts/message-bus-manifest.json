@@ -1,0 +1,60 @@
+{
+  "service": "kart-cart-service",
+  "exchanges": [
+    { "name": "cart.exchange", "type": "topic", "durable": true },
+    { "name": "cart.dlx", "type": "topic", "durable": true }
+  ],
+  "externalExchanges": [
+    { "name": "inventory.exchange", "type": "topic", "durable": true },
+    { "name": "user.exchange", "type": "topic", "durable": true }
+  ],
+  "publishedEvents": [
+    { "eventType": "CartCheckedOut", "exchange": "cart.exchange", "routingKey": "cart.cart.checked-out" }
+  ],
+  "queues": [
+    {
+      "name": "cart.inventory-reservation-failed.queue",
+      "durable": true,
+      "bindings": [
+        { "exchange": "inventory.exchange", "routingKey": "inventory.reservation.failed" }
+      ],
+      "deadLetter": {
+        "exchange": "cart.dlx",
+        "routingKey": "cart.inventory-reservation-failed.dlq"
+      },
+      "retryLadder": {
+        "requeueTo": "cart.inventory-reservation-failed.queue",
+        "tiers": [
+          { "name": "cart.inventory-reservation-failed.retry.30s", "ttlMs": 30000 },
+          { "name": "cart.inventory-reservation-failed.retry.60s", "ttlMs": 60000 }
+        ]
+      }
+    },
+    {
+      "name": "cart.user-data-erased.queue",
+      "durable": true,
+      "bindings": [
+        { "exchange": "user.exchange", "routingKey": "user.data-erased" }
+      ],
+      "deadLetter": {
+        "exchange": "cart.dlx",
+        "routingKey": "cart.user-data-erased.dlq"
+      },
+      "retryLadder": {
+        "requeueTo": "cart.user-data-erased.queue",
+        "tiers": [
+          { "name": "cart.user-data-erased.retry.30s", "ttlMs": 30000 },
+          { "name": "cart.user-data-erased.retry.60s", "ttlMs": 60000 },
+          { "name": "cart.user-data-erased.retry.120s", "ttlMs": 120000 },
+          { "name": "cart.user-data-erased.retry.300s", "ttlMs": 300000 },
+          { "name": "cart.user-data-erased.retry.600s", "ttlMs": 600000 }
+        ]
+      }
+    }
+  ],
+  "deadLetterQueues": [
+    { "name": "cart.inventory-reservation-failed.dlq", "exchange": "cart.dlx", "routingKey": "cart.inventory-reservation-failed.dlq" },
+    { "name": "cart.user-data-erased.dlq", "exchange": "cart.dlx", "routingKey": "cart.user-data-erased.dlq" }
+  ],
+  "_comment": "Reconciled to the mature nested manifest shape kart-identity-service/kart-inventory-service/kart-category-service/kart-user-service/kart-product-service already use (exchanges[]/externalExchanges[]/publishedEvents[]/queues[with deadLetter+retryLadder]/deadLetterQueues[]), superseding kart-platform/docs/services/kart-cart-service/message-bus-manifest.json's earlier flatter draft shape (exchange/dlx/queues/dlqs/retry as siblings) - the same reconciliation product-service's own manifest documents for itself. Queue/DLQ names and retry counts match event-contract.md exactly (InventoryReservationFailed: 2x retry, cart.inventory-reservation-failed.dlq; UserDataErased: 5x exponential-backoff retry, cart.user-data-erased.dlq, compliance-critical tier per ADR-0016 item 7). CartCheckedOut's own consumer (Analytics) declares its own queue/DLQ bound to cart.exchange in its own manifest - not shown here, since a manifest only ever declares the exchanges/queues this service itself owns and directly interacts with (kart-product-service's own manifest documents this identical convention)."
+}

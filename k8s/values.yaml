@@ -1,0 +1,73 @@
+# kart-cart-service's own overrides for kart-infra's shared Helm chart
+# (kart-infra/helm/service-chart). Deploy with:
+#   helm install kart-cart-service ../kart-infra/helm/service-chart -f k8s/values.yaml
+#
+# Secrets (ConnectionStrings__CartDb, Mongo__ConnectionString, Redis__ConnectionString,
+# Jwt__JwksUri in non-dev clusters) are never placed here — provisioned as a Kubernetes Secret
+# out-of-band and wired via `envFrom`, per the chart's own values.yaml convention.
+
+nameOverride: kart-cart-service
+
+image:
+  repository: kart-cart-service
+  tag: "latest"
+
+containerPort: 8080
+
+replicaCount: 2
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+# BRD §3/§25: 100K RPS sustained, 1M RPS burst (flash sale) — Cart is stateless and horizontally
+# scalable on both the write path (PostgreSQL connection-pooled) and the read path (Redis
+# cache-aside in front of a sharded MongoDB read model), so CPU-based HPA is sufficient without
+# needing the RabbitMQ-queue-depth custom metric Order/Inventory/Payment/Shipping's saga-critical
+# consumers require (BRD §22) — Cart has no consumer whose backlog should drive its own replica
+# count the way a saga step's queue depth would.
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 20
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+probes:
+  liveness:
+    enabled: true
+    type: httpGet
+    path: /health/live
+  readiness:
+    enabled: true
+    type: httpGet
+    path: /health/ready
+
+serviceMonitor:
+  enabled: true
+  path: /metrics
+
+ingress:
+  enabled: true
+  annotations:
+    cert-manager.io/cluster-issuer: selfsigned-local-ca
+  hosts:
+    - host: kart-cart-service.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: kart-cart-service-tls
+      hosts:
+        - kart-cart-service.local
+
+env:
+  - name: ASPNETCORE_ENVIRONMENT
+    value: Production

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!--
+      Kart.Shared.* has real, finished source but no published NuGet feed yet
+      (kart-shared/README.md) - cross-repo ProjectReference until one exists, matching
+      kart-user-service's own precedent (the first Kart service to consume this package).
+    -->
+    <ProjectReference Include="..\..\..\kart-shared\src\Kart.Shared.Domain\Kart.Shared.Domain.csproj" />
+  </ItemGroup>
+</Project>

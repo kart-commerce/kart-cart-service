@@ -1,0 +1,112 @@
+name: kart-cart-service
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: kart-cart-postgres
+    environment:
+      POSTGRES_DB: kart_cart
+      POSTGRES_USER: kart_cart_service
+      POSTGRES_PASSWORD: changeme
+    ports:
+      - "5442:5432"
+    volumes:
+      - kart-cart-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kart_cart_service -d kart_cart"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: kart-cart-redis
+    ports:
+      - "6389:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: kart-cart-rabbitmq
+    ports:
+      - "5682:5672"
+      - "15682:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- MongoDB sharded cluster (database-design.md's amendment: cart_read_model sharded on
+  # ownerKey) --- minimal-but-real topology for local dev/verification, mirroring
+  # kart-product-service's own docker-compose.yml precedent: one config-server replset member,
+  # two shard replset members (each a single-node replset — valid for dev, not HA), one mongos
+  # router. scripts/init-mongo-cluster.sh performs rs.initiate/sh.addShard/sh.enableSharding/
+  # sh.shardCollection once all nodes are up.
+  mongo-configsvr:
+    image: mongo:7.0
+    container_name: kart-cart-mongo-configsvr
+    command: ["mongod", "--configsvr", "--replSet", "cartCfgRS", "--port", "27019", "--bind_ip_all"]
+    volumes:
+      - kart-cart-mongo-configsvr-data:/data/db
+
+  mongo-shard1:
+    image: mongo:7.0
+    container_name: kart-cart-mongo-shard1
+    command: ["mongod", "--shardsvr", "--replSet", "cartShard1RS", "--port", "27018", "--bind_ip_all"]
+    volumes:
+      - kart-cart-mongo-shard1-data:/data/db
+
+  mongo-shard2:
+    image: mongo:7.0
+    container_name: kart-cart-mongo-shard2
+    command: ["mongod", "--shardsvr", "--replSet", "cartShard2RS", "--port", "27018", "--bind_ip_all"]
+    volumes:
+      - kart-cart-mongo-shard2-data:/data/db
+
+  mongo-router:
+    image: mongo:7.0
+    container_name: kart-cart-mongo-router
+    depends_on:
+      - mongo-configsvr
+      - mongo-shard1
+      - mongo-shard2
+    command: ["mongos", "--configdb", "cartCfgRS/kart-cart-mongo-configsvr:27019", "--bind_ip_all", "--port", "27017"]
+    ports:
+      - "27217:27017"
+
+  cart-service:
+    build:
+      context: ..
+      dockerfile: kart-cart-service/Dockerfile
+    container_name: kart-cart-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mongo-router:
+        condition: service_started
+    ports:
+      - "8081:8080"
+    environment:
+      ConnectionStrings__CartDb: "Host=postgres;Port=5432;Database=kart_cart;Username=kart_cart_service;Password=changeme"
+      Mongo__ConnectionString: "mongodb://mongo-router:27017"
+      Mongo__DatabaseName: "kart_cart"
+      Redis__ConnectionString: "redis:6379"
+      RabbitMq__HostName: "rabbitmq"
+      Grpc__InventoryServiceAddress: "http://kart-inventory-service:8080"
+      Jwt__Issuer: "kart-identity-service"
+      Jwt__JwksUri: "http://kart-identity-service:8080/.well-known/jwks.json"
+
+volumes:
+  kart-cart-postgres-data:
+  kart-cart-mongo-configsvr-data:
+  kart-cart-mongo-shard1-data:
+  kart-cart-mongo-shard2-data:
