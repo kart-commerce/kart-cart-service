@@ -2,6 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Application\Kart.Cart.Application.csproj" />
     <ProjectReference Include="..\Domain\Kart.Cart.Domain.csproj" />
+    <!-- Kart.Shared.* has real, finished source but no published NuGet feed yet -->
+    <ProjectReference Include="..\..\..\kart-shared\src\Kart.Shared.Messaging\Kart.Shared.Messaging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

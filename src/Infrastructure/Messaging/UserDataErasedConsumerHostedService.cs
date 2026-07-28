@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kart.Cart.Application.Features.EraseUserCartDataOnUserDataErased;
+using Kart.Shared.Messaging;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,7 @@ public sealed class UserDataErasedConsumerHostedService(
     MessageBusManifest manifest,
     IServiceScopeFactory scopeFactory,
     ILogger<UserDataErasedConsumerHostedService> logger)
-    : RabbitMqConsumerHostedServiceBase(connectionFactory, manifest, scopeFactory, logger)
+    : RabbitMqConsumerHostedServiceBase(connectionFactory, manifest, scopeFactory, logger, "x-cart-service-retry-count")
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 

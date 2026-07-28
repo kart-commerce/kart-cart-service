@@ -1,6 +1,7 @@
 using Kart.Cart.Application.Common.Interfaces;
 using Kart.Cart.Infrastructure.Messaging;
 using Kart.Cart.Infrastructure.Persistence;
+using Kart.Shared.Messaging;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
