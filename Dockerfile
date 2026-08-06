@@ -6,6 +6,8 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
 COPY kart-cart-service/KartCartService.sln kart-cart-service/
+COPY kart-cart-service/Directory.Build.props kart-cart-service/
+COPY kart-shared/Directory.Build.props kart-shared/
 COPY kart-cart-service/src/Api/Kart.Cart.Api.csproj kart-cart-service/src/Api/
 COPY kart-cart-service/src/Application/Kart.Cart.Application.csproj kart-cart-service/src/Application/
 COPY kart-cart-service/src/Domain/Kart.Cart.Domain.csproj kart-cart-service/src/Domain/
@@ -17,6 +19,8 @@ COPY kart-shared/src/Kart.Shared.Domain/Kart.Shared.Domain.csproj kart-shared/sr
 COPY kart-shared/src/Kart.Shared.ErrorHandling/Kart.Shared.ErrorHandling.csproj kart-shared/src/Kart.Shared.ErrorHandling/
 COPY kart-shared/src/Kart.Shared.Observability/Kart.Shared.Observability.csproj kart-shared/src/Kart.Shared.Observability/
 COPY kart-shared/src/Kart.Shared.Auditing/Kart.Shared.Auditing.csproj kart-shared/src/Kart.Shared.Auditing/
+COPY kart-shared/src/Kart.Shared.Configuration/Kart.Shared.Configuration.csproj kart-shared/src/Kart.Shared.Configuration/
+COPY kart-shared/src/Kart.Shared.Messaging/Kart.Shared.Messaging.csproj kart-shared/src/Kart.Shared.Messaging/
 RUN dotnet restore kart-cart-service/src/Api/Kart.Cart.Api.csproj
 
 COPY kart-cart-service/ kart-cart-service/
