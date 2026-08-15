@@ -1,6 +1,7 @@
 using Kart.Cart.Application.Common.Interfaces;
 using Kart.Cart.Application.Common.Mapping;
 using Kart.Cart.Infrastructure.Persistence;
+using Kart.Shared.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -25,6 +26,11 @@ public sealed class ReadModelProjectionHostedService(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
     private const int BatchSize = 50;
+
+    // Every outbox row this projector ever sees originates from this service's own participation
+    // in the shopping journey (see OutboxRelayHostedService's identical comment) — safe to push
+    // unconditionally rather than deriving it per-row from CreatedBy.
+    private const string ShoppingJourneyFlowName = "NormalShoppingPurchaseJourney";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -64,6 +70,8 @@ public sealed class ReadModelProjectionHostedService(
             return;
         }
 
+        using var _ = KartFlowContext.Push(ShoppingJourneyFlowName);
+
         var now = DateTimeOffset.UtcNow;
         foreach (var cartId in pending.Select(e => e.CartId).Distinct())
         {
@@ -76,10 +84,16 @@ public sealed class ReadModelProjectionHostedService(
                 // The cart was deleted since this outbox row was written (erasure or soft-expiry
                 // purge, both of which already explicitly delete their own read-model
                 // document/cache entry) — nothing further to project for it.
+                logger.LogInformation(
+                    "Stage {Stage}: read-model write skipped for cart {CartId} — cart no longer exists (erased or purged)",
+                    "CartReadModelWriteSkippedCartGone",
+                    cartId);
                 continue;
             }
 
             await readModel.UpsertAsync(CartMapper.ToResponse(cart), cancellationToken);
+
+            logger.LogInformation("Stage {Stage}: read model persisted for cart {CartId}", "CartReadModelPersisted", cartId);
         }
 
         foreach (var outboxEvent in pending)

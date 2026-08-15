@@ -16,7 +16,10 @@ public sealed class LoggingBehaviour<TRequest, TResponse>(ILogger<LoggingBehavio
 
         var response = await next();
 
-        logger.LogInformation("{RequestName} completed in {ElapsedMilliseconds}ms", requestName, stopwatch.ElapsedMilliseconds);
+        logger.LogInformation(
+            "{RequestName} completed in {ElapsedMilliseconds}ms",
+            requestName,
+            stopwatch.ElapsedMilliseconds);
         return response;
     }
 }

@@ -5,11 +5,16 @@ using Kart.Cart.Application;
 using Kart.Cart.Application.Common.Interfaces;
 using Kart.Cart.Infrastructure;
 using Kart.Shared.Auditing;
+using Kart.Shared.Configuration;
 using Kart.Shared.ErrorHandling;
 using Kart.Shared.Observability;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// kart-conventions.md Configuration Management: GlobalConfig external-secrets-file bootstrap,
+// shared across every service - never reimplemented per service. See appsettings.Local.json.example.
+builder.AddKartGlobalConfig("kart-cart-service");
 
 builder.AddKartObservability("kart-cart-service");
 

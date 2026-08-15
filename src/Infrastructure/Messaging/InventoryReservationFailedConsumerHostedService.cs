@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kart.Cart.Application.Features.HandleInventoryReservationFailed;
+using Kart.Shared.Messaging;
+using Kart.Shared.Observability;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,19 +18,36 @@ public sealed class InventoryReservationFailedConsumerHostedService(
     MessageBusManifest manifest,
     IServiceScopeFactory scopeFactory,
     ILogger<InventoryReservationFailedConsumerHostedService> logger)
-    : RabbitMqConsumerHostedServiceBase(connectionFactory, manifest, scopeFactory, logger)
+    : RabbitMqConsumerHostedServiceBase(connectionFactory, manifest, scopeFactory, logger, "x-cart-service-retry-count")
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    // This event flows back into the same shopping journey whose checkout step reads the
+    // availability flag it sets here (CheckoutCartCommandHandler's ItemStockInsufficientAvailabilityFlagged
+    // branch).
+    private const string ShoppingJourneyFlowName = "NormalShoppingPurchaseJourney";
 
     protected override string QueueName => "cart.inventory-reservation-failed.queue";
 
     protected override async Task ProcessAsync(ReadOnlyMemory<byte> body, IServiceProvider scopedProvider, CancellationToken cancellationToken)
     {
+        using var flowScope = KartFlowContext.Push(ShoppingJourneyFlowName);
+
         var payload = JsonSerializer.Deserialize<InventoryReservationFailedPayload>(body.Span, SerializerOptions)
             ?? throw new InvalidOperationException("InventoryReservationFailed payload deserialized to null.");
 
+        var logger = scopedProvider.GetRequiredService<ILogger<InventoryReservationFailedConsumerHostedService>>();
+
+        logger.LogInformation(
+            "Stage {Stage}: InventoryReservationFailed consumed from {Queue} for sku {Sku}",
+            "InventoryReservationFailedConsumed",
+            QueueName,
+            payload.Sku);
+
         var sender = scopedProvider.GetRequiredService<ISender>();
-        await sender.Send(new HandleInventoryReservationFailedCommand(payload.Sku), cancellationToken);
+        var command = new HandleInventoryReservationFailedCommand(payload.Sku);
+
+        await sender.Send(command, cancellationToken);
     }
 
     private sealed record InventoryReservationFailedPayload(

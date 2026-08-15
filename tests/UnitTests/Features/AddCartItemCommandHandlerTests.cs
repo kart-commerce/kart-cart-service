@@ -3,6 +3,7 @@ using Kart.Cart.Application.Common.Models;
 using Kart.Cart.Application.Features.AddCartItem;
 using Kart.Cart.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace Kart.Cart.UnitTests.Features;
@@ -21,7 +22,7 @@ public class AddCartItemCommandHandlerTests
         var cache = Substitute.For<ICartCacheService>();
         var dateTimeProvider = Substitute.For<IDateTimeProvider>();
         dateTimeProvider.UtcNow.Returns(Now);
-        var handler = new AddCartItemCommandHandler(dbContext, cache, dateTimeProvider);
+        var handler = new AddCartItemCommandHandler(dbContext, cache, dateTimeProvider, NullLogger<AddCartItemCommandHandler>.Instance);
         var userId = Guid.NewGuid();
 
         var result = await handler.Handle(new AddCartItemCommand(userId, null, "sku-1", 2, null, userId.ToString()), CancellationToken.None);
@@ -40,7 +41,7 @@ public class AddCartItemCommandHandlerTests
         var cache = Substitute.For<ICartCacheService>();
         var dateTimeProvider = Substitute.For<IDateTimeProvider>();
         dateTimeProvider.UtcNow.Returns(Now);
-        var handler = new AddCartItemCommandHandler(dbContext, cache, dateTimeProvider);
+        var handler = new AddCartItemCommandHandler(dbContext, cache, dateTimeProvider, NullLogger<AddCartItemCommandHandler>.Instance);
         var userId = Guid.NewGuid();
 
         var existingCart = Kart.Cart.Domain.Entities.Cart.CreateForUser(userId, Now, userId.ToString());
@@ -62,7 +63,7 @@ public class AddCartItemCommandHandlerTests
         var cache = Substitute.For<ICartCacheService>();
         var dateTimeProvider = Substitute.For<IDateTimeProvider>();
         dateTimeProvider.UtcNow.Returns(Now);
-        var handler = new AddCartItemCommandHandler(dbContext, cache, dateTimeProvider);
+        var handler = new AddCartItemCommandHandler(dbContext, cache, dateTimeProvider, NullLogger<AddCartItemCommandHandler>.Instance);
         var userId = Guid.NewGuid();
 
         var fullCart = Kart.Cart.Domain.Entities.Cart.CreateForUser(userId, Now, userId.ToString());

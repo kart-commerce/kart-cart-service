@@ -5,6 +5,7 @@ using Kart.Cart.Infrastructure.Messaging;
 using Kart.Cart.Infrastructure.Persistence;
 using Kart.Cart.Infrastructure.Persistence.ReadModel;
 using Kart.Cart.Infrastructure.Security;
+using Kart.Shared.Messaging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -79,21 +80,11 @@ public static class DependencyInjection
 
         // --- Config-driven message bus (BRD §9) -----------------------------------------------
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
-        services.AddSingleton(sp =>
-        {
-            var options = sp.GetRequiredService<IOptions<RabbitMqOptions>>().Value;
-            var manifestPath = Path.IsPathRooted(options.ManifestPath)
-                ? options.ManifestPath
-                : Path.Combine(AppContext.BaseDirectory, options.ManifestPath);
-            return MessageBusManifestLoader.Load(manifestPath);
-        });
-        services.AddSingleton<IConnectionFactory>(sp =>
-        {
-            var options = sp.GetRequiredService<IOptions<RabbitMqOptions>>().Value;
-            return new ConnectionFactory { HostName = options.HostName, DispatchConsumersAsync = true };
-        });
+        services.AddKartMessageBusManifest(sp => sp.GetRequiredService<IOptions<RabbitMqOptions>>().Value.ManifestPath);
+        services.AddKartRabbitMqConnectionFactory(sp =>
+            new RabbitMqConnectionSettings(sp.GetRequiredService<IOptions<RabbitMqOptions>>().Value.HostName));
 
-        services.AddHostedService<RabbitMqTopologyStartupHostedService>();
+        services.AddKartRabbitMqTopologyStartup();
         services.AddHostedService<OutboxRelayHostedService>();
         services.AddHostedService<ReadModelProjectionHostedService>();
         services.AddHostedService<InventoryReservationFailedConsumerHostedService>();

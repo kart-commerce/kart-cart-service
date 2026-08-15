@@ -7,6 +7,7 @@ using Kart.Cart.Application.Features.RemoveCartItem;
 using Kart.Cart.Application.Features.SetCartItemQuantity;
 using Kart.Shared.Domain;
 using Kart.Shared.ErrorHandling;
+using Kart.Shared.Observability;
 using MediatR;
 
 namespace Kart.Cart.Api.Endpoints;
@@ -21,6 +22,7 @@ namespace Kart.Cart.Api.Endpoints;
 public static class CartEndpoints
 {
     private const string GuestSessionHeaderName = "X-Guest-Session-Id";
+    private const string ShoppingJourneyFlowName = "NormalShoppingPurchaseJourney";
 
     public static IEndpointRouteBuilder MapCartEndpoints(this IEndpointRouteBuilder app)
     {
@@ -69,20 +71,27 @@ public static class CartEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetCurrentCart(HttpContext httpContext, ISender sender, CancellationToken cancellationToken)
+    private static async Task<IResult> GetCurrentCart(HttpContext httpContext, ISender sender, ILogger<Program> logger, CancellationToken cancellationToken)
     {
+        using var flowScope = KartFlowContext.Push(ShoppingJourneyFlowName);
+        logger.LogInformation("Stage {Stage}: get-cart request received", "GetCartRequestReceived");
+
         if (!TryResolveOwner(httpContext, out var userId, out var guestSessionId))
         {
             return Unauthorized(httpContext, "Neither a valid Authorization bearer token nor X-Guest-Session-Id was supplied.");
         }
 
-        var result = await sender.Send(new GetCurrentCartQuery(userId, guestSessionId), cancellationToken);
+        var query = new GetCurrentCartQuery(userId, guestSessionId);
+        var result = await sender.Send(query, cancellationToken);
         return WithETag(httpContext, Results.Ok(result.Value), result.Value);
     }
 
     private static async Task<IResult> AddCartItem(
-        HttpContext httpContext, AddCartItemRequest request, ISender sender, CancellationToken cancellationToken)
+        HttpContext httpContext, AddCartItemRequest request, ISender sender, ILogger<Program> logger, CancellationToken cancellationToken)
     {
+        using var flowScope = KartFlowContext.Push(ShoppingJourneyFlowName);
+        logger.LogInformation("Stage {Stage}: add-to-cart request received for sku {Sku}", "AddToCartRequestReceived", request.Sku);
+
         if (!TryResolveOwner(httpContext, out var userId, out var guestSessionId))
         {
             return Unauthorized(httpContext, "Neither a valid Authorization bearer token nor X-Guest-Session-Id was supplied.");
@@ -90,12 +99,21 @@ public static class CartEndpoints
 
         var command = new AddCartItemCommand(userId, guestSessionId, request.Sku, request.Quantity, ReadIfMatch(httpContext), ActingPrincipal(userId, guestSessionId));
         var result = await sender.Send(command, cancellationToken);
+
+        if (result.IsSuccess)
+        {
+            logger.LogInformation("Stage {Stage}: cart item {Sku} persisted", "CartItemPersisted", request.Sku);
+        }
+
         return result.IsSuccess ? WithETag(httpContext, Results.Ok(result.Value), result.Value) : Problem(httpContext, result.Error);
     }
 
     private static async Task<IResult> SetCartItemQuantity(
-        string sku, HttpContext httpContext, SetCartItemQuantityRequest request, ISender sender, CancellationToken cancellationToken)
+        string sku, HttpContext httpContext, SetCartItemQuantityRequest request, ISender sender, ILogger<Program> logger, CancellationToken cancellationToken)
     {
+        using var flowScope = KartFlowContext.Push(ShoppingJourneyFlowName);
+        logger.LogInformation("Stage {Stage}: set-cart-item-quantity request received for sku {Sku}", "SetCartItemQuantityRequestReceived", sku);
+
         if (!TryResolveOwner(httpContext, out var userId, out var guestSessionId))
         {
             return Unauthorized(httpContext, "Neither a valid Authorization bearer token nor X-Guest-Session-Id was supplied.");
@@ -106,8 +124,11 @@ public static class CartEndpoints
         return result.IsSuccess ? WithETag(httpContext, Results.Ok(result.Value), result.Value) : Problem(httpContext, result.Error);
     }
 
-    private static async Task<IResult> RemoveCartItem(string sku, HttpContext httpContext, ISender sender, CancellationToken cancellationToken)
+    private static async Task<IResult> RemoveCartItem(string sku, HttpContext httpContext, ISender sender, ILogger<Program> logger, CancellationToken cancellationToken)
     {
+        using var flowScope = KartFlowContext.Push(ShoppingJourneyFlowName);
+        logger.LogInformation("Stage {Stage}: remove-cart-item request received for sku {Sku}", "RemoveCartItemRequestReceived", sku);
+
         if (!TryResolveOwner(httpContext, out var userId, out var guestSessionId))
         {
             return Unauthorized(httpContext, "Neither a valid Authorization bearer token nor X-Guest-Session-Id was supplied.");
@@ -118,8 +139,11 @@ public static class CartEndpoints
         return result.IsSuccess ? Results.NoContent() : Problem(httpContext, result.Error);
     }
 
-    private static async Task<IResult> MergeGuestCartIntoUserCart(HttpContext httpContext, ISender sender, CancellationToken cancellationToken)
+    private static async Task<IResult> MergeGuestCartIntoUserCart(HttpContext httpContext, ISender sender, ILogger<Program> logger, CancellationToken cancellationToken)
     {
+        using var flowScope = KartFlowContext.Push(ShoppingJourneyFlowName);
+        logger.LogInformation("Stage {Stage}: merge-guest-cart request received", "MergeGuestCartRequestReceived");
+
         var userId = ResolveUserId(httpContext);
         var guestSessionId = httpContext.Request.Headers[GuestSessionHeaderName].FirstOrDefault();
 
@@ -128,19 +152,24 @@ public static class CartEndpoints
             return Unauthorized(httpContext, "Merge requires both a valid Authorization bearer token and X-Guest-Session-Id.");
         }
 
-        var result = await sender.Send(new MergeGuestCartIntoUserCartCommand(userId.Value, guestSessionId, userId.Value.ToString()), cancellationToken);
+        var command = new MergeGuestCartIntoUserCartCommand(userId.Value, guestSessionId, userId.Value.ToString());
+        var result = await sender.Send(command, cancellationToken);
         return WithETag(httpContext, Results.Ok(result.Value), result.Value);
     }
 
-    private static async Task<IResult> CheckoutCart(HttpContext httpContext, ISender sender, CancellationToken cancellationToken)
+    private static async Task<IResult> CheckoutCart(HttpContext httpContext, ISender sender, ILogger<Program> logger, CancellationToken cancellationToken)
     {
+        using var flowScope = KartFlowContext.Push(ShoppingJourneyFlowName);
+        logger.LogInformation("Stage {Stage}: checkout request received", "CheckoutRequestReceived");
+
         var userId = ResolveUserId(httpContext);
         if (userId is null)
         {
             return Unauthorized(httpContext, "Neither a valid Authorization bearer token nor X-Guest-Session-Id was supplied.");
         }
 
-        var result = await sender.Send(new CheckoutCartCommand(userId.Value, userId.Value.ToString()), cancellationToken);
+        var command = new CheckoutCartCommand(userId.Value, userId.Value.ToString());
+        var result = await sender.Send(command, cancellationToken);
         return result.IsSuccess ? WithETag(httpContext, Results.Ok(result.Value), result.Value) : Problem(httpContext, result.Error);
     }
 
