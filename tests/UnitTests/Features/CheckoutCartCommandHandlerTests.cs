@@ -4,6 +4,7 @@ using Kart.Cart.Domain.Enums;
 using Kart.Cart.Infrastructure.Persistence;
 using Kart.Shared.Auditing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace Kart.Cart.UnitTests.Features;
@@ -29,7 +30,7 @@ public class CheckoutCartCommandHandlerTests
         var dateTimeProvider = Substitute.For<IDateTimeProvider>();
         dateTimeProvider.UtcNow.Returns(Now);
 
-        return new CheckoutCartCommandHandler(dbContext, cache, stockClient, auditLogWriter, dateTimeProvider);
+        return new CheckoutCartCommandHandler(dbContext, cache, stockClient, auditLogWriter, dateTimeProvider, NullLogger<CheckoutCartCommandHandler>.Instance);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Kart.Cart.Application.Common.Mapping;
 using Kart.Cart.Application.Common.Models;
 using Kart.Shared.Domain;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Kart.Cart.Application.Features.GetCurrentCart;
 
@@ -17,7 +18,8 @@ public sealed class GetCurrentCartQueryHandler(
     ICartCacheService cache,
     ICartReadModelRepository readModel,
     ICartDbContext dbContext,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ILogger<GetCurrentCartQueryHandler> logger)
     : IRequestHandler<GetCurrentCartQuery, Result<CartResponse>>
 {
     public async Task<Result<CartResponse>> Handle(GetCurrentCartQuery request, CancellationToken cancellationToken)
@@ -28,13 +30,19 @@ public sealed class GetCurrentCartQueryHandler(
         var cached = await cache.GetAsync(ownerKey, cancellationToken);
         if (cached is not null)
         {
+            // Decision branch: which of the three read layers actually served this request
+            // (database-design.md's cache-aside -> read model -> write-model fallback chain).
+            logger.LogInformation("Stage {Stage}: cart for {OwnerKey} served from Redis cache", "GetCartServedFromCache", ownerKey);
+            logger.LogInformation("Stage {Stage}: get-cart step of NormalShoppingPurchaseJourney completed for {OwnerKey}", "GetCartStepCompleted", ownerKey);
             return Result.Success(cached);
         }
 
         var projected = await readModel.GetByOwnerKeyAsync(ownerKey, cancellationToken);
         if (projected is not null)
         {
+            logger.LogInformation("Stage {Stage}: cart for {OwnerKey} served from MongoDB read model", "GetCartServedFromReadModel", ownerKey);
             await cache.SetAsync(projected, cancellationToken);
+            logger.LogInformation("Stage {Stage}: get-cart step of NormalShoppingPurchaseJourney completed for {OwnerKey}", "GetCartStepCompleted", ownerKey);
             return Result.Success(projected);
         }
 
@@ -47,10 +55,19 @@ public sealed class GetCurrentCartQueryHandler(
 
         if (writeModelCart is not null)
         {
+            logger.LogInformation(
+                "Stage {Stage}: cart {CartId} for {OwnerKey} served from PostgreSQL write-model fallback (cache/read-model miss)",
+                "GetCartServedFromWriteModelFallback",
+                writeModelCart.CartId,
+                ownerKey);
             var response = CartMapper.ToResponse(writeModelCart);
             await cache.SetAsync(response, cancellationToken);
+            logger.LogInformation("Stage {Stage}: get-cart step of NormalShoppingPurchaseJourney completed for {OwnerKey}", "GetCartStepCompleted", ownerKey);
             return Result.Success(response);
         }
+
+        logger.LogInformation("Stage {Stage}: no cart exists anywhere for {OwnerKey} — synthesized empty cart returned", "GetCartSynthesizedEmpty", ownerKey);
+        logger.LogInformation("Stage {Stage}: get-cart step of NormalShoppingPurchaseJourney completed for {OwnerKey}", "GetCartStepCompleted", ownerKey);
 
         return Result.Success(new CartResponse(
             CartId: Guid.Empty,

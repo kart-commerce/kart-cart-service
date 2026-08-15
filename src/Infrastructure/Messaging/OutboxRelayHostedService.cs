@@ -1,6 +1,7 @@
 using System.Text;
 using Kart.Cart.Infrastructure.Persistence;
 using Kart.Shared.Messaging;
+using Kart.Shared.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -27,6 +28,13 @@ public sealed class OutboxRelayHostedService(
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(10);
     private const int BatchSize = 50;
+
+    // Every row this relay ever sees originates from this service's own participation in the
+    // shopping journey (CartMutated from add/set/remove/merge, or CartCheckedOut from checkout) —
+    // no other flow writes to cart_outbox_events, so it's safe to push this unconditionally
+    // rather than deriving it per-row (contrast kart-user-service's ReadModelProjectionHostedService,
+    // which folds rows from more than one flow and must derive Flow from CreatedBy instead).
+    private const string ShoppingJourneyFlowName = "NormalShoppingPurchaseJourney";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -81,12 +89,22 @@ public sealed class OutboxRelayHostedService(
         }
 
         var now = DateTimeOffset.UtcNow;
+        using var _ = KartFlowContext.Push(ShoppingJourneyFlowName);
+
         foreach (var outboxEvent in pending)
         {
             if (!manifest.TryGetPublishedEvent(outboxEvent.EventType, out var published))
             {
-                // Internal-only marker (CartMutated) — nothing to relay externally.
+                // Internal-only marker (CartMutated) — nothing to relay externally. Still a
+                // meaningfully different code path from an actual publish below (decision branch),
+                // worth its own Stage tag so "why didn't this event show up on RabbitMQ" is
+                // answerable by a Loki search rather than reading source.
                 outboxEvent.MarkPublished(now);
+                logger.LogInformation(
+                    "Stage {Stage}: outbox event {EventId} of type {EventType} marked published without an external relay (internal-only marker)",
+                    "OutboxEventMarkerSkippedNoExternalPublish",
+                    outboxEvent.Id,
+                    outboxEvent.EventType);
                 continue;
             }
 
@@ -102,6 +120,16 @@ public sealed class OutboxRelayHostedService(
                 body: Encoding.UTF8.GetBytes(outboxEvent.Payload));
 
             outboxEvent.MarkPublished(now);
+
+            // Checkpoint-logging taxonomy stage 8: the outbox relay's poller, last line in the
+            // producer — kart-identity-service's OutboxRelayHostedService precedent.
+            logger.LogInformation(
+                "Stage {Stage}: outbox event {EventId} of type {EventType} published to {Exchange}/{RoutingKey}",
+                "OutboxEventPublished",
+                outboxEvent.Id,
+                outboxEvent.EventType,
+                published.Exchange,
+                published.RoutingKey);
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

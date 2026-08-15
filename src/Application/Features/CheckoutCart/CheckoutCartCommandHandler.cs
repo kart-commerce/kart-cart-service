@@ -7,6 +7,7 @@ using Kart.Cart.Domain.Enums;
 using Kart.Shared.Auditing;
 using Kart.Shared.Domain;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace Kart.Cart.Application.Features.CheckoutCart;
 
@@ -15,7 +16,8 @@ public sealed class CheckoutCartCommandHandler(
     ICartCacheService cache,
     IStockValidationClient stockValidationClient,
     IAuditLogWriter auditLogWriter,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    ILogger<CheckoutCartCommandHandler> logger)
     : IRequestHandler<CheckoutCartCommand, Result<CartResponse>>
 {
     public async Task<Result<CartResponse>> Handle(CheckoutCartCommand request, CancellationToken cancellationToken)
@@ -30,6 +32,10 @@ public sealed class CheckoutCartCommandHandler(
 
         if (cart is null)
         {
+            logger.LogWarning(
+                "Stage {Stage}: checkout rejected for user {UserId} — no cart exists to check out",
+                "CheckoutEmptyCartRejected",
+                request.UserId);
             return Result.Failure<CartResponse>(Error.Custom("cart_empty", "Cannot check out an empty cart."));
         }
 
@@ -46,10 +52,21 @@ public sealed class CheckoutCartCommandHandler(
                 var sufficient = await stockValidationClient.IsSufficientAsync(item.Sku, item.Quantity, cancellationToken);
                 if (sufficient)
                 {
+                    // Decision branch: per-item stock/price validation outcome at checkout time.
+                    logger.LogInformation(
+                        "Stage {Stage}: cart {CartId} sku {Sku} stock sufficient, availability flag cleared",
+                        "ItemStockSufficientAvailabilityCleared",
+                        cart.CartId,
+                        item.Sku);
                     cart.ClearAvailabilityFlag(item.Sku, now, request.ActingPrincipalId);
                 }
                 else
                 {
+                    logger.LogInformation(
+                        "Stage {Stage}: cart {CartId} sku {Sku} stock insufficient, availability flagged (fail-open, does not block checkout)",
+                        "ItemStockInsufficientAvailabilityFlagged",
+                        cart.CartId,
+                        item.Sku);
                     cart.ApplyInventoryReservationFailed(item.Sku, now);
                 }
             }
@@ -58,15 +75,25 @@ public sealed class CheckoutCartCommandHandler(
         var checkoutResult = cart.Checkout(now, request.ActingPrincipalId);
         if (checkoutResult.IsFailure)
         {
+            logger.LogWarning(
+                "Stage {Stage}: checkout rejected for cart {CartId} — {ErrorCode}: {ErrorMessage}",
+                "CheckoutRejected",
+                cart.CartId,
+                checkoutResult.Error.Code,
+                checkoutResult.Error.Message);
             return Result.Failure<CartResponse>(checkoutResult.Error);
         }
 
         if (!wasAlreadyCheckedOut)
         {
+            // Decision branch: first-time checkout (publishes CartCheckedOut) vs. the idempotent
+            // repeat-call branch below (no new event, no re-audit).
+            logger.LogInformation("Stage {Stage}: cart {CartId} checking out for the first time", "CheckoutFirstTimeTransition", cart.CartId);
+
             // event-contract.md: CartCheckedOut, Analytics-only (funnel/conversion tracking),
             // never a Saga-triggering event - Order's own creation trigger is the client's
             // separate, synchronous POST /orders call (architecture.md).
-            dbContext.OutboxEvents.Add(Domain.Entities.OutboxEvent.Create(
+            var cartCheckedOut = Domain.Entities.OutboxEvent.Create(
                 cart.CartId,
                 "CartCheckedOut",
                 JsonSerializer.Serialize(new
@@ -76,7 +103,8 @@ public sealed class CheckoutCartCommandHandler(
                     items = cart.Items.Select(i => new { sku = i.Sku, quantity = i.Quantity })
                 }),
                 now,
-                request.ActingPrincipalId));
+                request.ActingPrincipalId);
+            dbContext.OutboxEvents.Add(cartCheckedOut);
 
             await auditLogWriter.WriteAsync(AuditLogEntry.Create(
                 serviceName: "kart-cart-service",
@@ -85,12 +113,36 @@ public sealed class CheckoutCartCommandHandler(
                 action: "cart.checked_out",
                 entityType: "Cart",
                 entityId: cart.CartId.ToString()), cancellationToken);
-        }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            // Checkpoint-logging taxonomy stages 6/7: entity persisted + outbox event enqueued in
+            // the same SaveChanges call, one line, naming the event id so it's cross-referenceable
+            // into OutboxEventPublished downstream.
+            logger.LogInformation(
+                "Stage {Stage}: cart {CartId} persisted CheckedOut status, outbox event {EventId} (CartCheckedOut) enqueued",
+                "CartCheckedOutPersistedOutboxEventEnqueued",
+                cart.CartId,
+                cartCheckedOut.Id);
+        }
+        else
+        {
+            logger.LogInformation(
+                "Stage {Stage}: cart {CartId} checkout repeated — idempotent no-op, no new CartCheckedOut event published",
+                "CheckoutIdempotentRepeatNoOp",
+                cart.CartId);
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         var response = CartMapper.ToResponse(cart);
         await cache.SetAsync(response, cancellationToken);
+
+        logger.LogInformation(
+            "Stage {Stage}: checkout step of NormalShoppingPurchaseJourney completed for cart {CartId}",
+            "CheckoutStepCompleted",
+            cart.CartId);
+
         return Result.Success(response);
     }
 }

@@ -4,6 +4,7 @@ using Kart.Cart.Application.Common.Mapping;
 using Kart.Cart.Application.Common.Models;
 using Kart.Cart.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Kart.Cart.Application.Common;
 
@@ -59,16 +60,29 @@ internal static class CartMutationCompleter
         Domain.Entities.Cart cart,
         DateTimeOffset now,
         string actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ILogger? logger = null)
     {
-        dbContext.OutboxEvents.Add(Domain.Entities.OutboxEvent.Create(
+        var mutatedEvent = Domain.Entities.OutboxEvent.Create(
             cart.CartId,
             Domain.Entities.OutboxEvent.CartMutated,
             JsonSerializer.Serialize(new { cartId = cart.CartId }),
             now,
-            actor));
+            actor);
+        dbContext.OutboxEvents.Add(mutatedEvent);
 
         await dbContext.SaveChangesAsync(cancellationToken);
+
+        // Checkpoint-logging taxonomy stages 6/7 ("<Entity>Persisted" + "<Event>OutboxEventEnqueued")
+        // — one line here since every add/set/remove/merge handler funnels through this single
+        // choke point (CartMutationCompleter's own doc comment above) rather than duplicating the
+        // log per handler.
+        logger?.LogInformation(
+            "Stage {Stage}: cart {CartId} persisted, outbox event {EventId} ({EventType}) enqueued",
+            "CartPersistedOutboxEventEnqueued",
+            cart.CartId,
+            mutatedEvent.Id,
+            Domain.Entities.OutboxEvent.CartMutated);
 
         var response = CartMapper.ToResponse(cart);
         await cache.SetAsync(response, cancellationToken);

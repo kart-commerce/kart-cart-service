@@ -2,6 +2,7 @@ using Kart.Cart.Application.Common.Interfaces;
 using Kart.Cart.Application.Features.MergeGuestCartIntoUserCart;
 using Kart.Cart.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace Kart.Cart.UnitTests.Features;
@@ -27,7 +28,7 @@ public class MergeGuestCartIntoUserCartCommandHandlerTests
         var cache = Substitute.For<ICartCacheService>();
         var dateTimeProvider = Substitute.For<IDateTimeProvider>();
         dateTimeProvider.UtcNow.Returns(Now);
-        var handler = new MergeGuestCartIntoUserCartCommandHandler(dbContext, cache, dateTimeProvider);
+        var handler = new MergeGuestCartIntoUserCartCommandHandler(dbContext, cache, dateTimeProvider, NullLogger<MergeGuestCartIntoUserCartCommandHandler>.Instance);
 
         var result = await handler.Handle(new MergeGuestCartIntoUserCartCommand(userId, "guest-1", userId.ToString()), CancellationToken.None);
 
@@ -50,7 +51,7 @@ public class MergeGuestCartIntoUserCartCommandHandlerTests
         var cache = Substitute.For<ICartCacheService>();
         var dateTimeProvider = Substitute.For<IDateTimeProvider>();
         dateTimeProvider.UtcNow.Returns(Now);
-        var handler = new MergeGuestCartIntoUserCartCommandHandler(dbContext, cache, dateTimeProvider);
+        var handler = new MergeGuestCartIntoUserCartCommandHandler(dbContext, cache, dateTimeProvider, NullLogger<MergeGuestCartIntoUserCartCommandHandler>.Instance);
 
         var result = await handler.Handle(new MergeGuestCartIntoUserCartCommand(userId, "already-merged-guest", userId.ToString()), CancellationToken.None);
 
