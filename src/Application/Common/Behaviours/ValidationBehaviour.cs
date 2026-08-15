@@ -25,12 +25,6 @@ public sealed class ValidationBehaviour<TRequest, TResponse>(
         {
             var requestName = typeof(TRequest).Name;
 
-            // Checkpoint-logging taxonomy stage 4 ("<Rule>ValidationFailed", Warning with the
-            // reason before throwing) generalized here for every FluentValidation validator on the
-            // platform rather than duplicated per handler — kart-identity-service precedent. The
-            // ValidationException itself is still logged once more, generically, at the API
-            // boundary by KartErrorHandling; this line is the one that's greppable by Stage and
-            // carries the actual field-level reasons.
             logger.LogWarning(
                 "Stage {Stage}: {RequestName} rejected — {Errors}",
                 $"{requestName}ValidationFailed",

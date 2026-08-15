@@ -59,12 +59,6 @@ public sealed class AddCartItemCommandHandler(
 
         var response = await CartMutationCompleter.CompleteAsync(dbContext, cache, cart, now, request.ActingPrincipalId, cancellationToken, logger);
 
-        logger.LogInformation(
-            "Stage {Stage}: add-to-cart step of NormalShoppingPurchaseJourney completed for cart {CartId}, sku {Sku}",
-            "AddToCartStepCompleted",
-            cart.CartId,
-            request.Sku);
-
         return Result.Success(response);
     }
 }

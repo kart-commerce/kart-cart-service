@@ -24,8 +24,7 @@ public sealed class InventoryReservationFailedConsumerHostedService(
 
     // This event flows back into the same shopping journey whose checkout step reads the
     // availability flag it sets here (CheckoutCartCommandHandler's ItemStockInsufficientAvailabilityFlagged
-    // branch) — kart-order-service's own rollout-status entry lists this same flow for its
-    // symmetric consumer.
+    // branch).
     private const string ShoppingJourneyFlowName = "NormalShoppingPurchaseJourney";
 
     protected override string QueueName => "cart.inventory-reservation-failed.queue";
@@ -39,8 +38,6 @@ public sealed class InventoryReservationFailedConsumerHostedService(
 
         var logger = scopedProvider.GetRequiredService<ILogger<InventoryReservationFailedConsumerHostedService>>();
 
-        // Checkpoint-logging taxonomy stage 9: consumer's entry point, first line in the
-        // consuming service.
         logger.LogInformation(
             "Stage {Stage}: InventoryReservationFailed consumed from {Queue} for sku {Sku}",
             "InventoryReservationFailedConsumed",
@@ -49,12 +46,6 @@ public sealed class InventoryReservationFailedConsumerHostedService(
 
         var sender = scopedProvider.GetRequiredService<ISender>();
         var command = new HandleInventoryReservationFailedCommand(payload.Sku);
-
-        // Stage 10: the consumer dispatches its own internal command.
-        logger.LogInformation(
-            "Stage {Stage}: HandleInventoryReservationFailedCommand dispatched for sku {Sku}",
-            "HandleInventoryReservationFailedCommandDispatched",
-            payload.Sku);
 
         await sender.Send(command, cancellationToken);
     }

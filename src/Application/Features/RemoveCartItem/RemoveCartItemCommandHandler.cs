@@ -22,8 +22,7 @@ public sealed class RemoveCartItemCommandHandler(
         if (cart is null)
         {
             // No cart at all - removing a line from a cart that doesn't exist is still a no-op
-            // success (idempotent DELETE semantics, api-contract.yaml). A decision branch worth
-            // its own Stage tag: distinguishes "nothing to do" from an actual mutation below.
+            // success (idempotent DELETE semantics, api-contract.yaml).
             logger.LogInformation(
                 "Stage {Stage}: remove-cart-item no-op for sku {Sku} — no cart exists for this caller",
                 "RemoveCartItemNoOpCartNotFound",
@@ -47,12 +46,6 @@ public sealed class RemoveCartItemCommandHandler(
         cart.RemoveItem(request.Sku, now, request.ActingPrincipalId);
 
         await CartMutationCompleter.CompleteAsync(dbContext, cache, cart, now, request.ActingPrincipalId, cancellationToken, logger);
-
-        logger.LogInformation(
-            "Stage {Stage}: remove-cart-item step of NormalShoppingPurchaseJourney completed for cart {CartId}, sku {Sku}",
-            "RemoveCartItemStepCompleted",
-            cart.CartId,
-            request.Sku);
 
         return Result.Success();
     }

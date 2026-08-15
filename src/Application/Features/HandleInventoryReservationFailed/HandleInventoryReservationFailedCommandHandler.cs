@@ -26,8 +26,8 @@ public sealed class HandleInventoryReservationFailedCommandHandler(
 
         if (affectedCarts.Count == 0)
         {
-            // Decision branch: no Active cart currently holds this sku — a legitimate no-op, not
-            // a failure (the sku may have been checked out, removed, or never added by anyone).
+            // No Active cart currently holds this sku — a legitimate no-op, not a failure (the
+            // sku may have been checked out, removed, or never added by anyone).
             logger.LogInformation(
                 "Stage {Stage}: no Active cart holds sku {Sku} — inventory-reservation-failed handling is a no-op",
                 "InventoryReservationFailedNoOpNoAffectedCarts",

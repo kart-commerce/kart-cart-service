@@ -30,8 +30,8 @@ public sealed class GetCurrentCartQueryHandler(
         var cached = await cache.GetAsync(ownerKey, cancellationToken);
         if (cached is not null)
         {
-            // Decision branch: which of the three read layers actually served this request
-            // (database-design.md's cache-aside -> read model -> write-model fallback chain).
+            // Which of the three read layers actually served this request (database-design.md's
+            // cache-aside -> read model -> write-model fallback chain).
             logger.LogInformation("Stage {Stage}: cart for {OwnerKey} served from Redis cache", "GetCartServedFromCache", ownerKey);
             logger.LogInformation("Stage {Stage}: get-cart step of NormalShoppingPurchaseJourney completed for {OwnerKey}", "GetCartStepCompleted", ownerKey);
             return Result.Success(cached);

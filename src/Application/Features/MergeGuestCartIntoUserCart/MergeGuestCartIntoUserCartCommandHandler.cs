@@ -25,7 +25,6 @@ public sealed class MergeGuestCartIntoUserCartCommandHandler(
         var guestCart = await CartLookup.FindActiveByGuestAsync(dbContext, request.GuestSessionId, cancellationToken);
         if (guestCart is not null)
         {
-            // Decision branch: a guest cart actually existed to fold in, vs. the no-op path below.
             logger.LogInformation(
                 "Stage {Stage}: guest cart {GuestCartId} ({ItemCount} items) merged into user cart {UserCartId}",
                 "GuestCartMergedIntoUserCart",
@@ -52,11 +51,6 @@ public sealed class MergeGuestCartIntoUserCartCommandHandler(
         }
 
         var response = await CartMutationCompleter.CompleteAsync(dbContext, cache, userCart, now, request.ActingPrincipalId, cancellationToken, logger);
-
-        logger.LogInformation(
-            "Stage {Stage}: merge-guest-cart step of NormalShoppingPurchaseJourney completed for user cart {UserCartId}",
-            "MergeGuestCartStepCompleted",
-            userCart.CartId);
 
         return Result.Success(response);
     }

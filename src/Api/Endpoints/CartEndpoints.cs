@@ -82,7 +82,6 @@ public static class CartEndpoints
         }
 
         var query = new GetCurrentCartQuery(userId, guestSessionId);
-        logger.LogInformation("Stage {Stage}: GetCurrentCartQuery dispatched", "GetCurrentCartQueryDispatched");
         var result = await sender.Send(query, cancellationToken);
         return WithETag(httpContext, Results.Ok(result.Value), result.Value);
     }
@@ -99,7 +98,6 @@ public static class CartEndpoints
         }
 
         var command = new AddCartItemCommand(userId, guestSessionId, request.Sku, request.Quantity, ReadIfMatch(httpContext), ActingPrincipal(userId, guestSessionId));
-        logger.LogInformation("Stage {Stage}: AddCartItemCommand dispatched for sku {Sku}", "AddCartItemCommandDispatched", request.Sku);
         var result = await sender.Send(command, cancellationToken);
 
         if (result.IsSuccess)
@@ -122,7 +120,6 @@ public static class CartEndpoints
         }
 
         var command = new SetCartItemQuantityCommand(userId, guestSessionId, sku, request.Quantity, ReadIfMatch(httpContext), ActingPrincipal(userId, guestSessionId));
-        logger.LogInformation("Stage {Stage}: SetCartItemQuantityCommand dispatched for sku {Sku}", "SetCartItemQuantityCommandDispatched", sku);
         var result = await sender.Send(command, cancellationToken);
         return result.IsSuccess ? WithETag(httpContext, Results.Ok(result.Value), result.Value) : Problem(httpContext, result.Error);
     }
@@ -138,7 +135,6 @@ public static class CartEndpoints
         }
 
         var command = new RemoveCartItemCommand(userId, guestSessionId, sku, ReadIfMatch(httpContext), ActingPrincipal(userId, guestSessionId));
-        logger.LogInformation("Stage {Stage}: RemoveCartItemCommand dispatched for sku {Sku}", "RemoveCartItemCommandDispatched", sku);
         var result = await sender.Send(command, cancellationToken);
         return result.IsSuccess ? Results.NoContent() : Problem(httpContext, result.Error);
     }
@@ -157,7 +153,6 @@ public static class CartEndpoints
         }
 
         var command = new MergeGuestCartIntoUserCartCommand(userId.Value, guestSessionId, userId.Value.ToString());
-        logger.LogInformation("Stage {Stage}: MergeGuestCartIntoUserCartCommand dispatched", "MergeGuestCartIntoUserCartCommandDispatched");
         var result = await sender.Send(command, cancellationToken);
         return WithETag(httpContext, Results.Ok(result.Value), result.Value);
     }
@@ -174,7 +169,6 @@ public static class CartEndpoints
         }
 
         var command = new CheckoutCartCommand(userId.Value, userId.Value.ToString());
-        logger.LogInformation("Stage {Stage}: CheckoutCartCommand dispatched for user {UserId}", "CheckoutCartCommandDispatched", userId.Value);
         var result = await sender.Send(command, cancellationToken);
         return result.IsSuccess ? WithETag(httpContext, Results.Ok(result.Value), result.Value) : Problem(httpContext, result.Error);
     }

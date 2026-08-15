@@ -75,9 +75,6 @@ public sealed class ReadModelProjectionHostedService(
         var now = DateTimeOffset.UtcNow;
         foreach (var cartId in pending.Select(e => e.CartId).Distinct())
         {
-            // Checkpoint-logging taxonomy stage 11: CQRS denormalized-read-model write.
-            logger.LogInformation("Stage {Stage}: read-model write started for cart {CartId}", "CartReadModelWriteStarted", cartId);
-
             var cart = await dbContext.Carts
                 .Include(c => c.Items)
                 .FirstOrDefaultAsync(c => c.CartId == cartId, cancellationToken);

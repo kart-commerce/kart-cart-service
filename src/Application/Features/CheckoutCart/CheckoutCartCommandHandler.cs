@@ -52,7 +52,6 @@ public sealed class CheckoutCartCommandHandler(
                 var sufficient = await stockValidationClient.IsSufficientAsync(item.Sku, item.Quantity, cancellationToken);
                 if (sufficient)
                 {
-                    // Decision branch: per-item stock/price validation outcome at checkout time.
                     logger.LogInformation(
                         "Stage {Stage}: cart {CartId} sku {Sku} stock sufficient, availability flag cleared",
                         "ItemStockSufficientAvailabilityCleared",
@@ -86,8 +85,8 @@ public sealed class CheckoutCartCommandHandler(
 
         if (!wasAlreadyCheckedOut)
         {
-            // Decision branch: first-time checkout (publishes CartCheckedOut) vs. the idempotent
-            // repeat-call branch below (no new event, no re-audit).
+            // First-time checkout (publishes CartCheckedOut) vs. the idempotent repeat-call
+            // branch below (no new event, no re-audit).
             logger.LogInformation("Stage {Stage}: cart {CartId} checking out for the first time", "CheckoutFirstTimeTransition", cart.CartId);
 
             // event-contract.md: CartCheckedOut, Analytics-only (funnel/conversion tracking),
@@ -116,9 +115,6 @@ public sealed class CheckoutCartCommandHandler(
 
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            // Checkpoint-logging taxonomy stages 6/7: entity persisted + outbox event enqueued in
-            // the same SaveChanges call, one line, naming the event id so it's cross-referenceable
-            // into OutboxEventPublished downstream.
             logger.LogInformation(
                 "Stage {Stage}: cart {CartId} persisted CheckedOut status, outbox event {EventId} (CartCheckedOut) enqueued",
                 "CartCheckedOutPersistedOutboxEventEnqueued",

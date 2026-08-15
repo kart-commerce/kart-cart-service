@@ -73,10 +73,6 @@ internal static class CartMutationCompleter
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        // Checkpoint-logging taxonomy stages 6/7 ("<Entity>Persisted" + "<Event>OutboxEventEnqueued")
-        // — one line here since every add/set/remove/merge handler funnels through this single
-        // choke point (CartMutationCompleter's own doc comment above) rather than duplicating the
-        // log per handler.
         logger?.LogInformation(
             "Stage {Stage}: cart {CartId} persisted, outbox event {EventId} ({EventType}) enqueued",
             "CartPersistedOutboxEventEnqueued",

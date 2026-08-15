@@ -95,10 +95,7 @@ public sealed class OutboxRelayHostedService(
         {
             if (!manifest.TryGetPublishedEvent(outboxEvent.EventType, out var published))
             {
-                // Internal-only marker (CartMutated) — nothing to relay externally. Still a
-                // meaningfully different code path from an actual publish below (decision branch),
-                // worth its own Stage tag so "why didn't this event show up on RabbitMQ" is
-                // answerable by a Loki search rather than reading source.
+                // Internal-only marker (CartMutated) — nothing to relay externally.
                 outboxEvent.MarkPublished(now);
                 logger.LogInformation(
                     "Stage {Stage}: outbox event {EventId} of type {EventType} marked published without an external relay (internal-only marker)",
@@ -121,8 +118,6 @@ public sealed class OutboxRelayHostedService(
 
             outboxEvent.MarkPublished(now);
 
-            // Checkpoint-logging taxonomy stage 8: the outbox relay's poller, last line in the
-            // producer — kart-identity-service's OutboxRelayHostedService precedent.
             logger.LogInformation(
                 "Stage {Stage}: outbox event {EventId} of type {EventType} published to {Exchange}/{RoutingKey}",
                 "OutboxEventPublished",
